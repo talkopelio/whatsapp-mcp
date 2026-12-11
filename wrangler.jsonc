@@ -5,6 +5,9 @@
   "compatibility_date": "2025-09-01",
   "compatibility_flags": ["nodejs_compat"],
   "observability": { "enabled": true },
+  // no extra public preview addresses for a private single-owner server
+  "workers_dev": true,
+  "preview_urls": false,
 
   // Baileys needs three things workerd doesn't have. See "What to know before changing things" in the README.
   "alias": {
