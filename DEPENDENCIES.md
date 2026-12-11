@@ -1,3 +1,11 @@
+> **Correction (2026-12-11).** The first version of this audit pinned Baileys **7.0.0** and called it clean because `npm audit` reported
+> nothing. That was wrong: seven GitHub security advisories exist for Baileys, and `npm audit` had not picked up the six published on
+> 2026-12-04. 7.0.0 and 7.0.1 are affected, including **GHSA-xq6x-f65q-gm4j (high): the Noise handshake never authenticates the WhatsApp
+> server**, plus a remote crash, a media-download host chosen by the message sender, and message re-send on retry receipts. All are fixed in
+> **7.0.2**, which is now pinned. `scripts/check-advisories.mjs` (run in CI) now queries the upstream repos' advisories directly.
+> Baileys 6.x is affected by the same handshake flaw (its `Curve.verify` ignores the signature result and it checks only a certificate
+> serial), so it is not a safe way to avoid the Rust bridge.
+
 # Third-party audit and pins
 
 Audited 2026-12-11. Everything below is pinned: `package.json` uses exact versions (`.npmrc` has `save-exact`), `package-lock.json`
@@ -12,7 +20,7 @@ and `protobufjs` (a version-scheme warning). Neither downloads anything. No depe
 ## The ones that matter (they see your plaintext)
 | Package | Pinned | Findings |
 | --- | --- | --- |
-| `@whiskeysockets/baileys` | 7.0.0 | The WhatsApp Web client. Network targets are only `wss://web.whatsapp.com`, `web.whatsapp.com` and WhatsApp's CDN. The upstream-GitHub version fetch is not in the bundle. Its `child_process` use is for media conversion when *sending*, which is unreachable here and stubbed on Workers. Published with npm provenance (SLSA), **but released 2026-12-01, so it is young.** |
+| `@whiskeysockets/baileys` | 7.0.2 | The WhatsApp Web client. Network targets are only `wss://web.whatsapp.com`, `web.whatsapp.com` and WhatsApp's CDN. The upstream-GitHub version fetch is not in the bundle. Its `child_process` use is for media conversion when *sending*, which is unreachable here and stubbed on Workers. Published with npm provenance (SLSA), **but released 2026-12-01, so it is young.** |
 | `whatsapp-rust-bridge` | 0.5.4 | A 721 KB wasm (Signal protocol, WhatsApp binary framing). Its imports are only JS builtins, logging, `getRandomValues` and session-store callbacks: no network, no filesystem, no clock. Single maintainer, **no npm provenance**, so the wasm can't be tied to source. `scripts/vendor-bridge.mjs` now refuses to build if the package or extracted wasm hash differs from the audited one. |
 | `libsignal` | 6.0.0 | WhiskeySockets fork of Signal's JS crypto. No network or process APIs. GPL-3.0 (matters only if you redistribute). Provenance present. |
 | `@cloudflare/workers-oauth-provider` | 0.7.0 | Issues and checks your OAuth tokens. Cloudflare-maintained, provenance present. |
@@ -32,7 +40,7 @@ Checked against sources other than the package itself:
 
 | Package | npm attestation decoded | Built by | Source commit exists on GitHub | deps.dev | OSV |
 | --- | --- | --- | --- | --- | --- |
-| baileys 7.0.0 | SLSA v1, repo WhiskeySockets/Baileys, tag v7.0.0, `publish-release.yml` | GitHub-hosted runner | 8e25444, "chore(release): v7.0.0", by github-actions | SLSA verified | 0 advisories |
+| baileys 7.0.2 (was 7.0.0, see correction) | SLSA v1, repo WhiskeySockets/Baileys, tag v7.0.0, `publish-release.yml` | GitHub-hosted runner | 8e25444, "chore(release): v7.0.0", by github-actions | SLSA verified | 0 advisories |
 | libsignal 6.0.0 | SLSA v1, WhiskeySockets/libsignal-node, tag v6.0.0 | GitHub-hosted runner | bcea72d, release commit | SLSA verified | 0 |
 | workers-oauth-provider 0.7.0 | SLSA v1, cloudflare/workers-oauth-provider, `release.yml` | GitHub-hosted runner | b2f0d94, GitHub-signed "Version Packages (#212)" | SLSA verified | 0 |
 | MCP sdk 1.32.2 | SLSA v1, modelcontextprotocol/typescript-sdk, tag 1.32.2 | GitHub-hosted runner | 3b73021, GitHub-signed | SLSA verified | 0 |
