@@ -138,7 +138,7 @@ export async function signIn(env: AuthEnv, form: { password: string }, timezone:
 
 // ---------- signing in with the login service ----------
 
-export const loginService = (env: AuthEnv) => (env.LOGIN_URL ?? 'https://login.finereli.com').replace(/\/+$/, '');
+export const loginService = (env: AuthEnv) => (env.LOGIN_URL ?? '').replace(/\/+$/, '');
 
 /** Where to send the browser: the login service, which returns to /auth/callback?p=<id> with a one-time code. */
 export const loginServiceUrl = (env: AuthEnv, origin: string, p: string) =>

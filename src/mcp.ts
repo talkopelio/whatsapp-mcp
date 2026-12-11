@@ -387,7 +387,7 @@ function buildServer(wa: DurableObjectStub<WhatsAppStore>, env: Env, origin: str
     return false; // videos, PDFs, everything else
   }
 
-  if (env.GITHUB_TOKEN) server.registerTool(
+  if (env.GITHUB_TOKEN && env.FEEDBACK_REPO) server.registerTool(
     'send_feedback',
     {
       description:

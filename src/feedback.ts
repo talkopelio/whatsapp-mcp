@@ -11,7 +11,8 @@ export interface FeedbackEnv {
 }
 
 export const DAILY_REPORTS = 5;
-export const feedbackRepo = (env: FeedbackEnv) => env.FEEDBACK_REPO ?? 'finereli/whatsapp-mcp';
+/** No default: in this fork nothing is ever sent to a GitHub repo unless you set FEEDBACK_REPO yourself. */
+export const feedbackRepo = (env: FeedbackEnv) => env.FEEDBACK_REPO ?? '';
 
 export async function fileIssue(env: FeedbackEnv, r: { kind: 'bug' | 'idea'; title: string; details: string; origin: string }) {
   const res = await fetch(`https://api.github.com/repos/${feedbackRepo(env)}/issues`, {

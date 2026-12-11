@@ -367,7 +367,6 @@ function head(c: { title: string; description: string; theme: LandingContent['th
 <meta name="description" content="${esc(c.description)}">
 <meta property="og:title" content="${esc(c.title)}">
 <meta property="og:description" content="${esc(c.description)}">
-<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;700;800&display=swap" rel="stylesheet">
 <style>${css(c.theme)}</style>${c.head ?? ''}
 </head>`;
 }

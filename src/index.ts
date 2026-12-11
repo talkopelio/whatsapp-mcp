@@ -17,6 +17,7 @@ import type { FeedbackEnv } from './feedback.js';
 import { notify } from './notify.js';
 import { CANARY_CRON, check, runCanary } from './canary.js';
 import { xHandle } from './ui.js';
+import { redirectAllowed } from './redirects.js';
 import { APPLE_TOUCH_ICON, FAVICON_32, FAVICON_SVG, SOCIAL_CARD } from './brand.js';
 import { llmsTxt } from './landing.js';
 import { landingPage } from './landing.js';
@@ -25,7 +26,7 @@ import { privacyPage } from './privacy.js';
 import { tosPage } from './tos.js';
 import {
   accountStub, signupLimitOf, COOKIE_SECONDS, isSingleUser, mintSession, NOT_SET_UP, seatRegistry, serverMode, PAGE_SECONDS, peekPending, readSession, sessionCookie, SESSION_COOKIE,
-  loginServiceUrl, readMediaLink, redeemLoginCode, signIn, signInWithLogin, startSignIn, takePending, unlockedStub,
+  loginServiceUrl, readMediaLink, sameSecret, redeemLoginCode, signIn, signInWithLogin, startSignIn, takePending, unlockedStub,
   type AuthEnv, type Identity,
 } from './auth.js';
 
@@ -36,6 +37,8 @@ export interface Env extends AuthEnv, FeedbackEnv {
   OAUTH_PROVIDER: OAuthHelpers;
   /** Optional secret for machine access to /debug. 32+ random characters. */
   PIN?: string;
+  /** Comma-separated hostnames an MCP client may redirect back to. Default: claude.ai, claude.com, loopback. */
+  ALLOWED_REDIRECT_HOSTS?: string;
   /** Shown on the privacy page as who runs this server. Optional. */
   OPERATOR_NAME?: string;
   /** Country code (digits, no +) for phone numbers given without one, e.g. "972". */
@@ -50,7 +53,14 @@ export interface Env extends AuthEnv, FeedbackEnv {
 export interface McpProps { userId: string; dek: string }
 
 const LOGIN_COOKIE = 'wa_login';
-const html = (body: string, status = 200) => new Response(body, { status, headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' } });
+/** Every page we serve: no framing (clickjacking on the sign-in page), no sniffing, no referrer, nothing from other origins. */
+const SECURITY_HEADERS = {
+  'content-security-policy': "default-src 'self' 'unsafe-inline' data:; img-src 'self' data:; frame-ancestors 'none'; base-uri 'none'; object-src 'none'",
+  'x-frame-options': 'DENY', 'x-content-type-options': 'nosniff', 'referrer-policy': 'no-referrer',
+  'strict-transport-security': 'max-age=31536000', 'permissions-policy': 'camera=(), microphone=(), geolocation=()',
+};
+const html = (body: string, status = 200) => new Response(body, { status, headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store', ...SECURITY_HEADERS } });
+
 const json = (data: unknown, status = 200) => Response.json(data, { status, headers: { 'cache-control': 'no-store' } });
 const b64 = (o: unknown) => btoa(JSON.stringify(o));
 const unb64 = (s: string) => JSON.parse(atob(s));
@@ -73,13 +83,11 @@ async function seatsFull(env: Env, limit: number): Promise<boolean> {
 }
 const noteSeats = (taken: number) => { seatCache = { at: Date.now(), taken }; };
 
-function pinOk(request: Request, env: Env) {
+async function pinOk(request: Request, env: Env) {
   // x-debug-token is the same PIN under a name a credential proxy can inject (a cloud agent's environment)
   const sent = request.headers.get('x-pin') ?? request.headers.get('x-debug-token');
-  if (!sent || !env.PIN || env.PIN.length < 32 || sent.length !== env.PIN.length) return false;
-  let diff = 0;
-  for (let i = 0; i < sent.length; i++) diff |= sent.charCodeAt(i) ^ env.PIN.charCodeAt(i);
-  return diff === 0;
+  if (!sent || !env.PIN || env.PIN.length < 32) return false;
+  return sameSecret(sent, env.PIN); // hashes both sides: constant time, and the length doesn't leak
 }
 
 async function completeOauth(env: Env, oauth: unknown, who: Identity) {
@@ -150,8 +158,11 @@ const ownerHandler = {
     // An MCP client wants in: show who is asking, then send the person to sign in.
     if (path === '/authorize') {
       const oauth = await env.OAUTH_PROVIDER.parseAuthRequest(request);
+      if (!redirectAllowed(env, oauth.redirectUri)) {
+        return plain('Client not allowed', `This server only lets approved apps connect, and ${new URL(oauth.redirectUri).host} is not one of them. If you trust it, add its hostname to ALLOWED_REDIRECT_HOSTS.`, 403);
+      }
       const client = await env.OAUTH_PROVIDER.lookupClient(oauth.clientId);
-      return html(consentPage(client?.clientName ?? 'An app', await startSignIn(env, url.origin, { oauth }), await seatsFull(env, signupLimit), signupLimit));
+      return html(consentPage(`${client?.clientName ?? 'An app'} (${new URL(oauth.redirectUri).host})`, await startSignIn(env, url.origin, { oauth }), await seatsFull(env, signupLimit), signupLimit));
     }
     if (path === '/setup') {
       // ?again=1: go through Google even with a session, so the email on file gets added or updated
@@ -239,7 +250,9 @@ const ownerHandler = {
       }
       if (path === '/pair/finish' && request.method === 'POST') {
         const { req } = (await request.json()) as { req: string };
-        return json({ redirectTo: await completeOauth(env, unb64(req), who) });
+        const parsed = unb64(req);
+        if (!redirectAllowed(env, String(parsed?.redirectUri ?? ''))) return json({ error: 'redirect not allowed' }, 403);
+        return json({ redirectTo: await completeOauth(env, parsed, who) });
       }
     }
 
@@ -275,7 +288,7 @@ const ownerHandler = {
     }
 
     if (path === '/debug') {
-      if (!pinOk(request, env)) return new Response('unauthorized', { status: 401 });
+      if (!(await pinOk(request, env))) return new Response('unauthorized', { status: 401 });
       const registry = seatRegistry(env);
       if (url.searchParams.get('u') === 'seats') return json({ taken: await registry.count(), limit: signupLimit, waiting: await registry.waiting(), signups: await registry.signups() });
       if (url.searchParams.get('u') === 'signups') return json(await registry.days());
@@ -308,7 +321,7 @@ const oauth = new OAuthProvider({
   tokenEndpoint: '/token',
   clientRegistrationEndpoint: '/register',
   scopesSupported: ['whatsapp'],
-  refreshTokenTTL: 10 * 365 * 24 * 60 * 60,
+  refreshTokenTTL: 90 * 24 * 60 * 60, // upstream: 10 years. Each token carries your data key, so keep them short-lived
 });
 
 export default {
@@ -316,6 +329,9 @@ export default {
     // Sign-in cookies are Secure, so a browser drops them over plain http and signing in loops. Send http to https,
     // except on a local dev server.
     const url = new URL(request.url);
+    if ((env as Env).OPEN_SIGNUP || (env as Env).LOGIN_URL) {
+      return new Response('Multi-user mode (OPEN_SIGNUP / LOGIN_URL) is disabled in this self-hosted fork. Remove those settings and use OWNER_PASSWORD.', { status: 503 });
+    }
     if (url.protocol === 'http:' && !['localhost', '127.0.0.1', '[::1]'].includes(url.hostname)) {
       url.protocol = 'https:';
       return Response.redirect(url.toString(), 301);

@@ -12,8 +12,11 @@ COPY package.json package-lock.json ./
 COPY scripts ./scripts
 RUN npm ci --no-audit --no-fund
 COPY . .
+RUN mkdir -p /data && chown -R node:node /app /data
+USER node
 
 ENV PUBLIC_HOST=localhost
+HEALTHCHECK --interval=60s --timeout=5s CMD node -e "fetch('http://127.0.0.1:8787/llms.txt').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"
 EXPOSE 8787
 VOLUME /data
 ENTRYPOINT ["sh", "docker/entrypoint.sh"]

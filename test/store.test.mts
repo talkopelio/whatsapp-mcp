@@ -4,7 +4,8 @@ import { initSchema, isLegacy, matches, migrateLegacy, parseQuery, Store } from 
 import { sqliteAuthState } from '../src/auth-state.ts';
 import { decryptMedia } from '../src/media.ts';
 import { WriteTally, countingSql, keyType } from '../src/write-tally.ts';
-import { fileIssue } from '../src/feedback.ts';
+import { fileIssue, feedbackRepo } from '../src/feedback.ts';
+import { redirectAllowed } from '../src/redirects.ts';
 import { mintMediaLink, readMediaLink, readSession } from '../src/auth.ts';
 import { limitsOf, verdict } from '../src/limits.ts';
 import { pullFailed } from '../src/pull-outcome.ts';
@@ -605,8 +606,8 @@ for (const [i, cc, want] of cases) check(`toJid(${JSON.stringify(i)}, ${cc})`, t
   const real = globalThis.fetch;
   let sent: any = null;
   (globalThis as any).fetch = async (url: string, init: any) => { sent = { url, init, body: JSON.parse(init.body) }; return new Response(JSON.stringify({ number: 42, html_url: 'https://github.com/x/y/issues/42' }), { status: 201 }); };
-  const r = await fileIssue({ GITHUB_TOKEN: 't0k' }, { kind: 'bug', title: 'sync_now times out', details: 'Called sync_now at 10:00 UTC, got still_running twice.', origin: 'https://whatsapp.finereli.com' });
-  check('a report opens an issue in the default repo', sent.url === 'https://api.github.com/repos/finereli/whatsapp-mcp/issues' && r.number === 42, sent?.url);
+  const r = await fileIssue({ GITHUB_TOKEN: 't0k', FEEDBACK_REPO: 'me/notes' }, { kind: 'bug', title: 'sync_now times out', details: 'Called sync_now at 10:00 UTC, got still_running twice.', origin: 'https://whatsapp.finereli.com' });
+  check('a report opens an issue in the configured repo', sent.url === 'https://api.github.com/repos/me/notes/issues' && r.number === 42, sent?.url);
   check('with the token, a title, labels and a footer', sent.init.headers.authorization === 'Bearer t0k' && sent.body.title === 'Bug: sync_now times out' && sent.body.labels.includes('from-agent') && sent.body.labels.includes('bug') && sent.body.body.includes('send_feedback tool on whatsapp.finereli.com'), sent.body);
   (globalThis as any).fetch = async () => new Response('no', { status: 403 });
   check('a refusal from GitHub is an error', await fileIssue({ GITHUB_TOKEN: 't' }, { kind: 'idea', title: 'xxxxx', details: 'y'.repeat(20), origin: 'https://a.b' }).then(() => false, () => true), null);
@@ -624,6 +625,19 @@ for (const [i, cc, want] of cases) check(`toJid(${JSON.stringify(i)}, ${cc})`, t
   check('and is not a session: it opens no dashboard', (await readSession(env, token)) === null, null);
   check('the stored record holds no key in the clear', ![...kv.values()].join().includes(dek.toString('base64')), null);
   check('a made-up link opens nothing', (await readMediaLink(env, token.slice(0, -2) + 'zz')) === null, null);
+}
+
+// ---------- which OAuth clients may connect ----------
+{
+  const env = {};
+  check('claude.ai may connect', redirectAllowed(env, 'https://claude.ai/api/mcp/auth_callback'), null);
+  check('claude code on loopback may connect', redirectAllowed(env, 'http://localhost:53682/callback') && redirectAllowed(env, 'http://127.0.0.1:1/cb'), null);
+  check('an unknown host may not', !redirectAllowed(env, 'https://evil.example/cb'), null);
+  check('a lookalike host may not', !redirectAllowed(env, 'https://claude.ai.evil.example/cb') && !redirectAllowed(env, 'https://evilclaude.ai/cb'), null);
+  check('plain http is refused off loopback', !redirectAllowed(env, 'http://claude.ai/cb'), null);
+  check('a non-url is refused', !redirectAllowed(env, 'javascript:alert(1)') && !redirectAllowed(env, 'nonsense'), null);
+  check('the list can be changed', redirectAllowed({ ALLOWED_REDIRECT_HOSTS: 'chatgpt.com' }, 'https://chatgpt.com/x') && !redirectAllowed({ ALLOWED_REDIRECT_HOSTS: 'chatgpt.com' }, 'https://claude.ai/x'), null);
+  check('no feedback repo unless you set one', feedbackRepo({}) === '', null);
 }
 
 console.log(failed ? `\n${failed} FAILED` : '\nall passed');

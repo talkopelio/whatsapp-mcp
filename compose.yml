@@ -3,6 +3,9 @@ services:
   whatsapp-mcp:
     build: .
     restart: unless-stopped
+    read_only: false
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
     env_file: .env
     environment:
       PUBLIC_HOST: ${PUBLIC_HOST:?set PUBLIC_HOST in .env}

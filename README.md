@@ -1,3 +1,5 @@
+> **This is a hardened single-owner fork.** See [SECURITY.md](SECURITY.md) for the review and changes, and [SELF-HOSTING.md](SELF-HOSTING.md) to deploy it and connect Claude. The text below is upstream's README; references to the hosted service at whatsapp.finereli.com do not apply to this fork.
+
 # WhatsApp MCP
 
 <a href="https://hackergit.org/r/finereli/whatsapp-mcp"><img src="https://hackergit.org/badge/finereli/whatsapp-mcp.svg?style=rank" alt="Hacker News" height="55"></a>
