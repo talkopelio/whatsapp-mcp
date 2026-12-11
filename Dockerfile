@@ -1,6 +1,6 @@
 # Runs the Worker outside Cloudflare, on workerd via `wrangler dev` (local mode). See "Run it with Docker" in the README.
 # Durable Objects (SQLite) and KV live in /data.
-FROM node:22-bookworm-slim
+FROM node:22-bookworm-slim@sha256:bb1bfa8eeb0ecbb463fc52f1b689d147b73f53cc57ab6cf0d22eb27504e27070
 
 # libsignal is a git dependency pinned over ssh; fetch it over https instead
 RUN apt-get update && apt-get install -y --no-install-recommends git ca-certificates \
