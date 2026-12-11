@@ -57,6 +57,7 @@ const LOGIN_COOKIE = 'wa_login';
 const SECURITY_HEADERS = {
   'content-security-policy': "default-src 'self' 'unsafe-inline' data:; img-src 'self' data:; frame-ancestors 'none'; base-uri 'none'; object-src 'none'",
   'x-frame-options': 'DENY', 'x-content-type-options': 'nosniff', 'referrer-policy': 'no-referrer',
+  'x-robots-tag': 'noindex, nofollow',
   'strict-transport-security': 'max-age=31536000', 'permissions-policy': 'camera=(), microphone=(), geolocation=()',
 };
 const html = (body: string, status = 200) => new Response(body, { status, headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store', ...SECURITY_HEADERS } });
@@ -142,8 +143,14 @@ const ownerHandler = {
     // Someone signed in lands on their dashboard. Everyone else gets the front page.
     if (path === '/') {
       const who = await readSession(env, cookieValue(request, SESSION_COOKIE));
+      // One owner: a stranger learns nothing about what this server is. No landing page, just a way to sign in.
+      if (!who && single) return html(messagePage('Sign in', '', { href: '/setup', label: 'Sign in' }));
       return html(who ? pairPage(await mintSession(env, who, PAGE_SECONDS), null, await emailOnFile(env, who)) : (hosted ? hostedLanding(url.origin, { signupLimit, maxMessages: limitsOf(env).messages, full: await seatsFull(env, signupLimit) }) : landingPage(url.origin, hosted, { signupLimit, maxMessages: limitsOf(env).messages, contact, full: await seatsFull(env, signupLimit) })));
     }
+    // In single-owner mode the only public routes are sign-in and the OAuth endpoints. Everything else that describes
+    // the server (logo, llms.txt, privacy and terms pages) stays hidden.
+    if (single && ['/favicon.svg', '/favicon-32.png', '/favicon.ico', '/apple-touch-icon.png', '/og.png', '/llms.txt', '/privacy', '/tos'].includes(path)) return new Response('Not found', { status: 404 });
+    if (path === '/robots.txt') return new Response('User-agent: *\nDisallow: /\n', { headers: { 'content-type': 'text/plain' } });
     // The logo, and the plain-text page an assistant reads when someone pastes "set this up for me".
     const asset = (body: BodyInit, type: string) => new Response(body, { headers: { 'content-type': type, 'cache-control': 'public, max-age=86400' } });
     if (path === '/favicon.svg') return asset(FAVICON_SVG, 'image/svg+xml');

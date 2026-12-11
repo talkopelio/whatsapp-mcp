@@ -41,3 +41,5 @@ See [DEPENDENCIES.md](DEPENDENCIES.md) (pins and provenance) and [AUTH-AUDIT.md]
 - Baileys is an unofficial WhatsApp Web client; WhatsApp may restrict accounts that use it. Use it read-only on your own account.
 - `wrangler dev` (the Docker mode) is a development server; keep it bound to 127.0.0.1 behind a TLS tunnel.
 - Not independently audited. `vendor/whatsapp-rust-bridge` wasm and Baileys are third-party code you are trusting.
+
+- Single-owner mode shows strangers nothing: `/` is a bare sign-in button, and `/llms.txt`, `/privacy`, `/tos` and the logos return 404. Responses carry `X-Robots-Tag: noindex` and `/robots.txt` disallows crawling.
