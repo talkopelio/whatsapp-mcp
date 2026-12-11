@@ -1,5 +1,7 @@
 /** Shared look for every page the Worker serves: tokens, type, buttons, and the document shell. */
 
+/** JSON for a <script> block: `<` is escaped so a value can't close the tag or open a comment. */
+export const scriptJson = (v: unknown) => JSON.stringify(v).replace(/</g, '\\u003c').replace(/\u2028/g, '\\u2028').replace(/\u2029/g, '\\u2029');
 export const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
 
 /** An X handle is letters, digits and underscores, at most 15. Anything else is dropped, since it ends up in HTML and URLs. */

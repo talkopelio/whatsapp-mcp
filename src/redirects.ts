@@ -13,3 +13,16 @@ export function redirectAllowed(env: { ALLOWED_REDIRECT_HOSTS?: string }, uri: s
   return hosts.includes(u.hostname.toLowerCase());
 }
 
+
+/**
+ * Every authorization must use PKCE with S256. The provider treats PKCE as optional and accepts "plain", so without
+ * this a leaked authorization code could be redeemed by anyone who has it.
+ */
+export const pkceOk = (r: { codeChallenge?: string; codeChallengeMethod?: string } | null | undefined): boolean =>
+  Boolean(r?.codeChallenge) && r!.codeChallengeMethod === 'S256' && /^[A-Za-z0-9_-]{43,128}$/.test(r!.codeChallenge!);
+
+/** Dynamic client registration is open to the internet; only accept registrations whose redirect URIs we'd allow anyway. */
+export function registrationOk(env: { ALLOWED_REDIRECT_HOSTS?: string }, body: unknown): boolean {
+  const uris = (body as { redirect_uris?: unknown } | null)?.redirect_uris;
+  return Array.isArray(uris) && uris.length > 0 && uris.length <= 10 && uris.every((u) => typeof u === 'string' && redirectAllowed(env, u));
+}

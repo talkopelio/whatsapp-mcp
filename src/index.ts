@@ -17,7 +17,7 @@ import type { FeedbackEnv } from './feedback.js';
 import { notify } from './notify.js';
 import { CANARY_CRON, check, runCanary } from './canary.js';
 import { xHandle } from './ui.js';
-import { redirectAllowed } from './redirects.js';
+import { pkceOk, redirectAllowed, registrationOk } from './redirects.js';
 import { APPLE_TOUCH_ICON, FAVICON_32, FAVICON_SVG, SOCIAL_CARD } from './brand.js';
 import { llmsTxt } from './landing.js';
 import { landingPage } from './landing.js';
@@ -157,10 +157,13 @@ const ownerHandler = {
 
     // An MCP client wants in: show who is asking, then send the person to sign in.
     if (path === '/authorize') {
-      const oauth = await env.OAUTH_PROVIDER.parseAuthRequest(request);
+      let oauth: Awaited<ReturnType<OAuthHelpers['parseAuthRequest']>>;
+      try { oauth = await env.OAUTH_PROVIDER.parseAuthRequest(request); }
+      catch (e: any) { return plain('Cannot sign in', String(e?.message ?? 'Bad authorization request.').slice(0, 200), 400); }
       if (!redirectAllowed(env, oauth.redirectUri)) {
         return plain('Client not allowed', `This server only lets approved apps connect, and ${new URL(oauth.redirectUri).host} is not one of them. If you trust it, add its hostname to ALLOWED_REDIRECT_HOSTS.`, 403);
       }
+      if (!pkceOk(oauth)) return plain('Client not allowed', 'This server requires PKCE (code_challenge with method S256).', 400);
       const client = await env.OAUTH_PROVIDER.lookupClient(oauth.clientId);
       return html(consentPage(`${client?.clientName ?? 'An app'} (${new URL(oauth.redirectUri).host})`, await startSignIn(env, url.origin, { oauth }), await seatsFull(env, signupLimit), signupLimit));
     }
@@ -251,7 +254,8 @@ const ownerHandler = {
       if (path === '/pair/finish' && request.method === 'POST') {
         const { req } = (await request.json()) as { req: string };
         const parsed = unb64(req);
-        if (!redirectAllowed(env, String(parsed?.redirectUri ?? ''))) return json({ error: 'redirect not allowed' }, 403);
+        if (!redirectAllowed(env, String(parsed?.redirectUri ?? '')) || !pkceOk(parsed)) return json({ error: 'redirect or PKCE not allowed' }, 403);
+        if (!(await env.OAUTH_PROVIDER.lookupClient(String(parsed.clientId ?? '')))) return json({ error: 'unknown client' }, 403);
         return json({ redirectTo: await completeOauth(env, parsed, who) });
       }
     }
@@ -321,16 +325,25 @@ const oauth = new OAuthProvider({
   tokenEndpoint: '/token',
   clientRegistrationEndpoint: '/register',
   scopesSupported: ['whatsapp'],
+  allowPlainPKCE: false,
+  clientRegistrationTTL: 90 * 24 * 60 * 60, // clients that registered and never came back are forgotten
   refreshTokenTTL: 90 * 24 * 60 * 60, // upstream: 10 years. Each token carries your data key, so keep them short-lived
 });
 
 export default {
-  fetch: (request: Request, env: Env, ctx: ExecutionContext) => {
+  fetch: async (request: Request, env: Env, ctx: ExecutionContext) => {
     // Sign-in cookies are Secure, so a browser drops them over plain http and signing in loops. Send http to https,
     // except on a local dev server.
     const url = new URL(request.url);
     if ((env as Env).OPEN_SIGNUP || (env as Env).LOGIN_URL) {
       return new Response('Multi-user mode (OPEN_SIGNUP / LOGIN_URL) is disabled in this self-hosted fork. Remove those settings and use OWNER_PASSWORD.', { status: 503 });
+    }
+    if (request.method === 'POST' && url.pathname === '/register') {
+      // open registration is how MCP clients get an id, but only for redirects we'd allow, and small bodies
+      const text = await request.clone().text();
+      let body: unknown = null;
+      try { body = text.length < 20_000 ? JSON.parse(text) : null; } catch { /* rejected below */ }
+      if (!registrationOk(env, body)) return Response.json({ error: 'invalid_redirect_uri', error_description: 'Only approved redirect hosts may register (ALLOWED_REDIRECT_HOSTS).' }, { status: 400 });
     }
     if (url.protocol === 'http:' && !['localhost', '127.0.0.1', '[::1]'].includes(url.hostname)) {
       url.protocol = 'https:';

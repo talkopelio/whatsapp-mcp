@@ -27,7 +27,7 @@ what was changed and what risk remains, is below.
 | No CI | `.github/workflows/security.yml`: typecheck, tests, `npm audit`, signatures, gitleaks, trivy; Dependabot |
 
 ## Third parties
-See [DEPENDENCIES.md](DEPENDENCIES.md): all versions are pinned (npm exact + lockfile integrity, Docker digest, Actions SHAs) and the WhatsApp wasm is hash-locked.
+See [DEPENDENCIES.md](DEPENDENCIES.md) (pins and provenance) and [AUTH-AUDIT.md](AUTH-AUDIT.md) (auth review).
 
 ## Auth model (single owner)
 - `OWNER_PASSWORD` creates your account on first sign-in. Password -> PBKDF2-SHA256 (600k rounds) -> wraps a random data key (AES-256-GCM). Messages are encrypted at rest with that key.

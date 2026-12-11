@@ -5,7 +5,8 @@ import { sqliteAuthState } from '../src/auth-state.ts';
 import { decryptMedia } from '../src/media.ts';
 import { WriteTally, countingSql, keyType } from '../src/write-tally.ts';
 import { fileIssue, feedbackRepo } from '../src/feedback.ts';
-import { redirectAllowed } from '../src/redirects.ts';
+import { redirectAllowed, pkceOk, registrationOk } from '../src/redirects.ts';
+import { scriptJson } from '../src/ui.ts';
 import { mintMediaLink, readMediaLink, readSession } from '../src/auth.ts';
 import { limitsOf, verdict } from '../src/limits.ts';
 import { pullFailed } from '../src/pull-outcome.ts';
@@ -637,6 +638,10 @@ for (const [i, cc, want] of cases) check(`toJid(${JSON.stringify(i)}, ${cc})`, t
   check('plain http is refused off loopback', !redirectAllowed(env, 'http://claude.ai/cb'), null);
   check('a non-url is refused', !redirectAllowed(env, 'javascript:alert(1)') && !redirectAllowed(env, 'nonsense'), null);
   check('the list can be changed', redirectAllowed({ ALLOWED_REDIRECT_HOSTS: 'chatgpt.com' }, 'https://chatgpt.com/x') && !redirectAllowed({ ALLOWED_REDIRECT_HOSTS: 'chatgpt.com' }, 'https://claude.ai/x'), null);
+  const ch = 'a'.repeat(43);
+  check('PKCE S256 is required', pkceOk({ codeChallenge: ch, codeChallengeMethod: 'S256' }) && !pkceOk({ codeChallenge: ch, codeChallengeMethod: 'plain' }) && !pkceOk({ codeChallengeMethod: 'S256' }) && !pkceOk({ codeChallenge: 'short', codeChallengeMethod: 'S256' }) && !pkceOk(null), null);
+  check('registration only for allowed redirects', registrationOk(env, { redirect_uris: ['https://claude.ai/api/mcp/auth_callback'] }) && !registrationOk(env, { redirect_uris: ['https://claude.ai/x', 'https://evil.example/x'] }) && !registrationOk(env, { redirect_uris: [] }) && !registrationOk(env, {}) && !registrationOk(env, null), null);
+  check('json in a script cannot close the tag', !scriptJson({ a: '</script><script>alert(1)' }).includes('<'), null);
   check('no feedback repo unless you set one', feedbackRepo({}) === '', null);
 }
 

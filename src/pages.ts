@@ -1,5 +1,5 @@
 /** The pages a person sees while signing in and linking their phone. */
-import { esc, page, xLink } from './ui.js';
+import { esc, page, scriptJson, xLink } from './ui.js';
 import { PAIRS } from './pairs.js';
 
 export function messagePage(title: string, text: string, status?: { href: string; label: string }) {
@@ -117,7 +117,7 @@ export function pairPage(token: string, req: string | null, email?: string) {
   const pairs = email === undefined ? [] : PAIRS.map(({ name, url, line, linked }) => ({ name, url, line, linked }));
   return page('Link WhatsApp', `<div id="app" aria-live="polite"></div>`, {
     css: pairCss,
-    script: `var T = ${JSON.stringify(token)}, REQ = ${JSON.stringify(req)}, EMAIL = ${JSON.stringify(email ?? null)}, PAIRS = ${JSON.stringify(pairs)};\n${PAIR_JS}`,
+    script: `var T = ${scriptJson(token)}, REQ = ${scriptJson(req)}, EMAIL = ${scriptJson(email ?? null)}, PAIRS = ${scriptJson(pairs)};\n${PAIR_JS}`,
   });
 }
 

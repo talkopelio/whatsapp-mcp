@@ -26,3 +26,31 @@ provenance attestations.
 I did not line-by-line review Baileys or reverse-engineer the wasm. I checked their install scripts, the strings and URLs
 in the code, what the wasm can import, and publisher and provenance metadata. A malicious update to Baileys or the bridge
 would see your messages, which is why they are pinned and why the bridge is hash-locked. Do not bump them casually.
+
+## Provenance verification (second pass, 2026-12-11)
+Checked against sources other than the package itself:
+
+| Package | npm attestation decoded | Built by | Source commit exists on GitHub | deps.dev | OSV |
+| --- | --- | --- | --- | --- | --- |
+| baileys 7.0.0 | SLSA v1, repo WhiskeySockets/Baileys, tag v7.0.0, `publish-release.yml` | GitHub-hosted runner | 8e25444, "chore(release): v7.0.0", by github-actions | SLSA verified | 0 advisories |
+| libsignal 6.0.0 | SLSA v1, WhiskeySockets/libsignal-node, tag v6.0.0 | GitHub-hosted runner | bcea72d, release commit | SLSA verified | 0 |
+| workers-oauth-provider 0.7.0 | SLSA v1, cloudflare/workers-oauth-provider, `release.yml` | GitHub-hosted runner | b2f0d94, GitHub-signed "Version Packages (#212)" | SLSA verified | 0 |
+| MCP sdk 1.32.2 | SLSA v1, modelcontextprotocol/typescript-sdk, tag 1.32.2 | GitHub-hosted runner | 3b73021, GitHub-signed | SLSA verified | 0 |
+| **whatsapp-rust-bridge 0.5.4** | **none** | **the maintainer's own laptop** | **see below** | no provenance | 0 |
+
+Notes: `libsignal-node` is archived upstream (still receiving pushes). Baileys release commits are unsigned bot commits, which is normal for release automation.
+
+### whatsapp-rust-bridge 0.5.4 is the weak link
+- One maintainer, one star, one fork, no CI publishing, no npm provenance. Baileys pins it exactly (0.5.4).
+- The `gitHead` npm reports for 0.5.4 (`a0b265b`) is **not on the repo's master**: master is at 0.5.2 (Feb 2026). The commit is
+  7 commits ahead and reachable only through the fork network (`clonazepanico/whatsapp-rust-bridge`, GitHub shares objects between forks). It
+  is not a pull request. So the public default branch does not contain what was published.
+- I read that 7-commit diff (author João Lucas, plus one contributor commit "Use sync function to load wasm"). The JavaScript and
+  build script changes are benign: a dual SIMD/no-SIMD wasm build with a runtime probe. Cargo.lock changes move to newer crates.io versions and
+  pin the Rust protocol library (`jlucaso1/whatsapp-rust`) by commit `95397408`.
+- The shipped wasm embeds Rust source paths from the maintainer's machine (`/home/jlucaso/.cargo/...`). Every crate named in those paths
+  is in that Cargo.lock, and the whatsapp-rust path carries commit `9539740`, matching the lock. No URL or credential strings.
+- Its 99 imports are JS builtins, logging, `getRandomValues` and the session-store callbacks. **It has no way to make a network request.**
+- Not done: a bit-for-bit rebuild (needs Rust nightly-2026-01-30, wasm-pack, binaryen, bun; local toolchain output is rarely byte-identical anyway).
+- Net: the wasm cannot phone home, but it handles plaintext messages and keys, and I can't prove it equals the source. The hash lock stops
+  silent change. If that is not acceptable, the alternative is a Baileys version that doesn't use the Rust bridge.
